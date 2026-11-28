@@ -1,4 +1,6 @@
-
+# =====================================================================
+# PART 1: IMPORT LIBRARIES
+# =====================================================================
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -6,37 +8,36 @@ import seaborn as sns
 
 print("Libraries imported successfully!")
 
-np.random.seed(42)   # keeps results the same every time you run
+
+# =====================================================================
+# PART 2: CREATE THE DATASET (200 students)
+# =====================================================================
+np.random.seed(42)
 n = 200
 
-# --- Student IDs and programs ---
 student_id = [f"BWU{str(i).zfill(4)}" for i in range(1, n + 1)]
 
 programs = ["B.Tech CSE", "B.Tech ECE", "B.Tech EE", "B.Tech Civil", "BBA", "BCA", "B.Sc"]
 program_probs = [0.22, 0.12, 0.10, 0.08, 0.18, 0.18, 0.12]
 program = np.random.choice(programs, size=n, p=program_probs)
 
-# --- Hidden "ability" factor so features are realistically related ---
 ability = np.random.normal(0, 1, n)
 
-# --- Features ---
 attendance = np.clip(75 + 8 * ability + np.random.normal(0, 8, n), 40, 100)
 study_hours = np.clip(3 + 0.8 * ability + np.random.normal(0, 1.2, n), 0.5, 9)
 previous_marks = np.clip(65 + 10 * ability + np.random.normal(0, 6, n), 30, 98)
 internal_marks = np.clip(26 + 4 * ability + 0.1 * (attendance - 75)
                          + np.random.normal(0, 3, n), 8, 40)
 
-# --- Target: Pass / Fail based on an overall score plus some randomness ---
 score = (0.30 * previous_marks
          + 0.30 * (internal_marks / 40 * 100)
          + 0.25 * attendance
          + 0.15 * (study_hours / 9 * 100)
          + np.random.normal(0, 3, n))
 
-threshold = np.percentile(score, 22)        # roughly 78% pass, 22% fail
+threshold = np.percentile(score, 22)
 result = np.where(score >= threshold, "Pass", "Fail")
 
-# --- Build the DataFrame ---
 df = pd.DataFrame({
     "Student_ID": student_id,
     "University": "Brainware University",
@@ -48,15 +49,19 @@ df = pd.DataFrame({
     "Result": result
 })
 
-# Save as CSV (you can download it from the Files panel on the left)
 df.to_csv("brainware_student_performance.csv", index=False)
 
 print("Dataset shape:", df.shape)
 print("\nResult distribution:")
 print(df["Result"].value_counts())
-df.head(10)
+print(df.head(10))
 
+
+# =====================================================================
+# PART 3: UNDERSTAND THE DATA
+# =====================================================================
 print("Shape:", df.shape)
+
 print("\nColumn info:")
 df.info()
 
@@ -64,18 +69,20 @@ print("\nMissing values:")
 print(df.isnull().sum())
 
 print("\nStatistical summary:")
-df.describe()
+print(df.describe())
 
+
+# =====================================================================
+# PART 4: EXPLORATORY DATA ANALYSIS (EDA)
+# =====================================================================
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
-# Pass vs Fail
 sns.countplot(data=df, x="Result", hue="Result", palette={"Pass": "seagreen", "Fail": "tomato"},
               legend=False, ax=axes[0])
 axes[0].set_title("Pass vs Fail Count")
 for c in axes[0].containers:
     axes[0].bar_label(c)
 
-# Students per program
 sns.countplot(data=df, y="Program", hue="Program", order=df["Program"].value_counts().index,
               palette="viridis", legend=False, ax=axes[1])
 axes[1].set_title("Students per Program")
@@ -126,19 +133,20 @@ plt.title("Pass Rate by Program")
 plt.xticks(rotation=45)
 plt.show()
 
-# Drop columns that are not useful for prediction
-data = df.drop(columns=["Student_ID", "University"])
 
-# Convert target to numbers: Pass = 1, Fail = 0
+# =====================================================================
+# PART 5: DATA PREPROCESSING
+# =====================================================================
+data = df.drop(columns=["Student_ID", "University"])
 data["Result"] = data["Result"].map({"Pass": 1, "Fail": 0})
 
-data.head()
+print(data.head())
 
 data = pd.get_dummies(data, columns=["Program"], drop_first=True, dtype=int)
 
 print("Columns after encoding:")
 print(list(data.columns))
-data.head()
+print(data.head())
 
 X = data.drop(columns=["Result"])
 y = data["Result"]
@@ -152,7 +160,7 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y,
     test_size=0.2,
     random_state=42,
-    stratify=y          # keeps the Pass/Fail ratio the same in both sets
+    stratify=y
 )
 
 print("Training set:", X_train.shape)
@@ -169,12 +177,15 @@ scaler = StandardScaler()
 X_train_scaled = X_train.copy()
 X_test_scaled = X_test.copy()
 
-# Fit on training data only, then apply to both (avoids data leakage)
 X_train_scaled[num_cols] = scaler.fit_transform(X_train[num_cols])
 X_test_scaled[num_cols] = scaler.transform(X_test[num_cols])
 
-X_train_scaled.head()
+print(X_train_scaled.head())
 
+
+# =====================================================================
+# PART 6: BUILD AND TRAIN THE MODELS
+# =====================================================================
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
@@ -194,7 +205,6 @@ results = {}
 trained_models = {}
 
 for name, model in models.items():
-    # Scaled data for Logistic Regression and KNN, original for tree models
     if name in ["Logistic Regression", "KNN"]:
         model.fit(X_train_scaled, y_train)
         train_pred = model.predict(X_train_scaled)
@@ -212,8 +222,12 @@ for name, model in models.items():
 
 results_df = pd.DataFrame(results).T.round(3)
 results_df = results_df.sort_values("Test Accuracy", ascending=False)
-results_df
+print(results_df)
 
+
+# =====================================================================
+# PART 7: COMPARE THE MODELS
+# =====================================================================
 results_df.plot(kind="bar", figsize=(10, 5), colormap="Set2")
 plt.title("Model Comparison")
 plt.ylabel("Accuracy")
@@ -229,7 +243,6 @@ cv_results = {}
 
 for name, model in models.items():
     if name in ["Logistic Regression", "KNN"]:
-        # Pipeline scales inside each fold to avoid data leakage
         pipe = make_pipeline(StandardScaler(), model)
         scores = cross_val_score(pipe, X, y, cv=5, scoring="accuracy")
     else:
@@ -237,20 +250,23 @@ for name, model in models.items():
     cv_results[name] = {"Mean CV Accuracy": scores.mean(), "Std Dev": scores.std()}
 
 cv_df = pd.DataFrame(cv_results).T.round(3).sort_values("Mean CV Accuracy", ascending=False)
-cv_df
+print(cv_df)
 
-best_name = results_df.index[0]          # top model by test accuracy
+
+# =====================================================================
+# PART 8: EVALUATE THE BEST MODEL
+# =====================================================================
+best_name = results_df.index[0]
 best_model = trained_models[best_name]
 print("Best model:", best_name)
 
-# Use scaled data if the model needs it
 if best_name in ["Logistic Regression", "KNN"]:
     X_test_used = X_test_scaled
 else:
     X_test_used = X_test
 
 y_pred = best_model.predict(X_test_used)
-y_prob = best_model.predict_proba(X_test_used)[:, 1]   # probability of Pass
+y_prob = best_model.predict_proba(X_test_used)[:, 1]
 
 from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 
@@ -284,12 +300,15 @@ plt.title(f"ROC Curve - {best_name}")
 plt.legend()
 plt.show()
 
+
+# =====================================================================
+# PART 9: FEATURE IMPORTANCE (which factors matter most)
+# =====================================================================
 if best_name == "Logistic Regression":
     importance = pd.Series(np.abs(best_model.coef_[0]), index=X.columns)
 elif best_name in ["Random Forest", "Decision Tree"]:
     importance = pd.Series(best_model.feature_importances_, index=X.columns)
 else:
-    # KNN has no built-in importance, so use Random Forest instead
     importance = pd.Series(trained_models["Random Forest"].feature_importances_, index=X.columns)
 
 importance = importance.sort_values()
@@ -308,8 +327,11 @@ print("Precision:", round(precision_score(y_test, y_pred, pos_label=0), 3))
 print("Recall   :", round(recall_score(y_test, y_pred, pos_label=0), 3))
 print("F1-score :", round(f1_score(y_test, y_pred, pos_label=0), 3))
 
+
+# =====================================================================
+# PART 10: PREDICT FOR A NEW STUDENT
+# =====================================================================
 def predict_student(program, attendance, study_hours, previous_marks, internal_marks):
-    # 1. Put the input in a DataFrame
     new = pd.DataFrame([{
         "Program": program,
         "Attendance_%": attendance,
@@ -318,15 +340,12 @@ def predict_student(program, attendance, study_hours, previous_marks, internal_m
         "Internal_Marks_(out_of_40)": internal_marks
     }])
 
-    # 2. One-hot encode and match the exact training columns
     new = pd.get_dummies(new, columns=["Program"], dtype=int)
     new = new.reindex(columns=X.columns, fill_value=0)
 
-    # 3. Scale if the best model needs it
     if best_name in ["Logistic Regression", "KNN"]:
         new[num_cols] = scaler.transform(new[num_cols])
 
-    # 4. Predict
     pred = best_model.predict(new)[0]
     prob_pass = best_model.predict_proba(new)[0][1] * 100
 
@@ -338,13 +357,10 @@ def predict_student(program, attendance, study_hours, previous_marks, internal_m
         print("⚠️ At risk: this student may need extra support or counselling.")
     print("-" * 50)
 
-# Strong student
 predict_student("B.Tech CSE", attendance=92, study_hours=5, previous_marks=82, internal_marks=35)
 
-# Average student
 predict_student("BBA", attendance=75, study_hours=3, previous_marks=62, internal_marks=25)
 
-# Weak student
 predict_student("BCA", attendance=55, study_hours=1.5, previous_marks=42, internal_marks=14)
 
 print("Available programs:", programs)
